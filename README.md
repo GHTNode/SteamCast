@@ -1,4 +1,4 @@
-# Steam Players
+# SteamCast
 
 A [Raycast](https://raycast.com) extension: search a Steam game and see how many people are playing it right now.
 
