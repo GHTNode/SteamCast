@@ -1,0 +1,50 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "steam-players",
+  "title": "Steam Players",
+  "description": "Search a Steam game and see how many players it has right now.",
+  "icon": "extension-icon.png",
+  "author": "REPLACE_WITH_RAYCAST_USERNAME",
+  "platforms": [
+    "macOS",
+    "Windows"
+  ],
+  "categories": [
+    "Applications"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "index",
+      "title": "Steam Player Count",
+      "description": "Search a game and see its current players",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^2.17.1",
+    "@raycast/utils": "^2.3.3"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "eslint": "^10.0.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.4.5"
+  },
+  "scripts": {
+    "build": "ray build -e dist",
+    "dev": "ray develop",
+    "lint": "ray lint",
+    "publish": "npx @raycast/api@latest publish"
+  },
+  "widgets": [
+    {
+      "name": "last-searched-game",
+      "title": "Pinned Games",
+      "description": "Live player counts of the games you pin",
+      "interval": "10m"
+    }
+  ]
+}
