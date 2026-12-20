@@ -1,7 +1,7 @@
 import { Action, ActionPanel, Color, Icon, Keyboard, List, LocalStorage } from "@raycast/api";
 import { useFetch } from "@raycast/utils";
 import { useEffect, useState } from "react";
-import { playersUrl, PlayersResponse, steamDbUrl } from "./steam";
+import { History, historyKey, playersUrl, PlayersResponse, steamDbUrl, trendAccessory } from "./steam";
 
 type StoreItem = { id: number; name: string; tiny_image: string };
 type SearchResponse = { items: StoreItem[] };
@@ -31,6 +31,7 @@ function useStoredGames(key: string) {
 
 function GameItem({
   game,
+  history,
   isPinned,
   onTogglePin,
   onRemoveRecent,
@@ -38,6 +39,7 @@ function GameItem({
   onMoveDown,
 }: {
   game: StoreItem;
+  history?: History;
   isPinned: boolean;
   onTogglePin: () => void;
   onRemoveRecent?: () => void;
@@ -50,6 +52,7 @@ function GameItem({
     { onError: () => {} },
   );
   const count = data?.response?.player_count;
+  const trend = trendAccessory(count, history);
 
   return (
     <List.Item
@@ -57,11 +60,12 @@ function GameItem({
       title={game.name}
       icon={game.tiny_image}
       accessories={[
+        ...(trend ? [{ icon: trend.icon, tooltip: trend.tooltip }] : []),
         isLoading
           ? { icon: Icon.CircleProgress, tooltip: "Loading" }
           : count !== undefined
             ? {
-                tag: { value: count.toLocaleString(), color: Color.Green },
+                tag: { value: count.toLocaleString(), color: trend?.color ?? Color.Green },
                 tooltip: "Players right now",
               }
             : { text: "n/a" },
@@ -114,6 +118,11 @@ export default function Command() {
   const [recent, updateRecent, recentLoaded] = useStoredGames("recent-games");
   // Pinned games show first in the widget, before recent searches.
   const [pinned, updatePinned, pinnedLoaded] = useStoredGames("pinned-games");
+  // Saved readings of every game (from Record Player Counts), read once for the 24h-average arrows.
+  const [stored, setStored] = useState<Record<string, string>>();
+  useEffect(() => {
+    LocalStorage.allItems<Record<string, string>>().then(setStored);
+  }, []);
   const isPinned = (game: StoreItem) => pinned.some((p) => p.id === game.id);
   // Swaps a pinned game with its neighbour; the widget shows pins in this order.
   const movePin = (game: StoreItem, by: -1 | 1) =>
@@ -129,6 +138,7 @@ export default function Command() {
     <GameItem
       key={game.id}
       game={game}
+      history={stored?.[historyKey(game.id)] ? JSON.parse(stored[historyKey(game.id)]) : undefined}
       isPinned={isPinned(game)}
       onTogglePin={() =>
         updatePinned((list) =>
@@ -168,13 +178,14 @@ export default function Command() {
 
   return (
     <List
-      isLoading={isLoading || !recentLoaded || !pinnedLoaded}
+      isLoading={isLoading || !recentLoaded || !pinnedLoaded || !stored}
       onSearchTextChange={setQuery}
       onSelectionChange={setSelectedId}
       searchBarPlaceholder="Search Steam games..."
       throttle
     >
-      {searching ? (
+      {/* Rows wait for the readings, so arrows don't flash "no readings" first. */}
+      {!stored ? null : searching ? (
         results.map(item)
       ) : (
         <>
