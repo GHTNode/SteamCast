@@ -1,7 +1,15 @@
 import { Action, ActionPanel, Icon, launchCommand, LaunchType, LocalStorage, Widget } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { useEffect } from "react";
-import { communityIconUrl, historyKey, playersUrl, PlayersResponse, steamDbUrl, trendAccessory } from "../steam";
+import {
+  communityIconUrl,
+  historyKey,
+  countTooltip,
+  playersUrl,
+  PlayersResponse,
+  steamDbUrl,
+  trendAccessory,
+} from "../steam";
 
 type RecentGame = { id: number; name: string; tiny_image: string };
 
@@ -11,12 +19,12 @@ async function loadGame(game: RecentGame) {
   try {
     return await loadGameUnsafe(game);
   } catch {
-    return { game, count: undefined, icon: undefined, trend: undefined };
+    return { game, count: undefined, icon: undefined, trend: undefined, tooltip: undefined };
   }
 }
 
 async function loadGameUnsafe(game: RecentGame) {
-  const [res, icon, history] = await Promise.all([
+  const [res, icon, saved] = await Promise.all([
     // Offline counts as "n/a"; the widget tries again on its one-minute reload.
     fetch(playersUrl(game.id)).catch(() => undefined),
     communityIconUrl(game.id).catch(() => undefined),
@@ -24,7 +32,8 @@ async function loadGameUnsafe(game: RecentGame) {
   ]);
   // Steam answers with an error for apps without player stats; show "n/a" for those.
   const count = res?.ok ? ((await res.json()) as PlayersResponse).response.player_count : undefined;
-  return { game, count, icon, trend: trendAccessory(count, history ? JSON.parse(history) : undefined) };
+  const history = saved ? JSON.parse(saved) : undefined;
+  return { game, count, icon, trend: trendAccessory(count, history), tooltip: countTooltip(history) };
 }
 
 const readPinned = async () => (await LocalStorage.getItem<string>("pinned-games")) ?? "[]";
@@ -47,7 +56,7 @@ const configureAction = (
   />
 );
 
-export default function LastSearchedGame() {
+export default function PinnedGames() {
   const { data, isLoading, revalidate } = usePromise(loadPinnedGames);
 
   // Raycast keeps a visible widget running instead of reloading it, so check every second
@@ -71,7 +80,7 @@ export default function LastSearchedGame() {
         </ActionPanel>
       }
     >
-      {data?.games.map(({ game, count, icon, trend }) => (
+      {data?.games.map(({ game, count, icon, trend, tooltip }) => (
         <Widget.List.Item
           key={game.id}
           id={String(game.id)}
@@ -80,7 +89,12 @@ export default function LastSearchedGame() {
           accessories={[
             ...(trend ? [{ icon: trend.icon, tooltip: trend.tooltip }] : []),
             // Widget accessories have no tag background, so the count gets the arrow's colour as text colour.
-            { text: count === undefined ? "n/a" : { value: `${count.toLocaleString()} players`, color: trend?.color } },
+            count === undefined
+              ? { text: "n/a" }
+              : {
+                  text: { value: `${count.toLocaleString()} players`, color: trend?.color },
+                  tooltip,
+                },
           ]}
           actions={
             <ActionPanel>
@@ -90,7 +104,7 @@ export default function LastSearchedGame() {
           }
         />
       ))}
-      <Widget.EmptyState title="No pinned games" subtitle="Pin one with Ctrl+K in Steam Player Count" />
+      <Widget.EmptyState title="No pinned games" subtitle="Pin one with Ctrl+K in Steam Player Trends" />
     </Widget.List>
   );
 }

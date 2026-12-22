@@ -1,10 +1,10 @@
 import { Action, ActionPanel, Color, Icon, Keyboard, List, LocalStorage } from "@raycast/api";
 import { useFetch } from "@raycast/utils";
 import { useEffect, useState } from "react";
-import { History, historyKey, playersUrl, PlayersResponse, steamDbUrl, trendAccessory } from "./steam";
+import { countTooltip, History, historyKey, playersUrl, PlayersResponse, steamDbUrl, trendAccessory } from "./steam";
 
 type StoreItem = { id: number; name: string; tiny_image: string };
-type SearchResponse = { items: StoreItem[] };
+type SearchResponse = { items: (StoreItem & { type: string })[] };
 
 // A game list kept in LocalStorage (the widget reads it too). Updates show at once and always start
 // from the latest list, so quick pin/unpin presses don't undo each other. Changes wait until the
@@ -66,7 +66,7 @@ function GameItem({
           : count !== undefined
             ? {
                 tag: { value: count.toLocaleString(), color: trend?.color ?? Color.Green },
-                tooltip: "Players right now",
+                tooltip: countTooltip(history),
               }
             : { text: "n/a" },
       ]}
@@ -118,7 +118,7 @@ export default function Command() {
   const [recent, updateRecent, recentLoaded] = useStoredGames("recent-games");
   // Pinned games show first in the widget, before recent searches.
   const [pinned, updatePinned, pinnedLoaded] = useStoredGames("pinned-games");
-  // Saved readings of every game (from Record Player Counts), read once for the 24h-average arrows.
+  // Saved readings of every game (from Record Player Counts), read once for the 48h trend arrows.
   const [stored, setStored] = useState<Record<string, string>>();
   useEffect(() => {
     LocalStorage.allItems<Record<string, string>>().then(setStored);
@@ -163,7 +163,8 @@ export default function Command() {
     `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(query)}&cc=us&l=en`,
     { execute: searching, keepPreviousData: true },
   );
-  const results = (data?.items ?? []).slice(0, 10);
+  // Steam also returns packages ("sub"), whose ids are not game ids.
+  const results = (data?.items ?? []).filter((g) => g.type === "app").slice(0, 10);
 
   // A game counts as searched once it stays selected for 2 seconds, so half-typed queries are not saved.
   useEffect(() => {

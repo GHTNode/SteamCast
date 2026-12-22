@@ -34,18 +34,60 @@ export async function communityIconUrl(appid: number): Promise<string | undefine
 export type History = [number, number][];
 export const historyKey = (appid: number) => `history-${appid}`;
 
+const last48h = (history: History | undefined) =>
+  (history ?? []).filter(([time]) => time >= Date.now() - 48 * 3_600_000);
+const highest = (readings: History) => readings.reduce((a, b) => (b[1] > a[1] ? b : a));
+const at = (time: number) => new Date(time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+// How far back the readings go, e.g. "48h", or less while they are still building up.
+const span = (readings: History) => `${Math.max(1, Math.round((Date.now() - readings[0][0]) / 3_600_000))}h`;
+const peakText = (readings: History) => {
+  const [time, peak] = highest(readings);
+  return `${span(readings)} peak: ${peak.toLocaleString()} (at ${at(time)})`;
+};
+
+// Hover text of the count; the peak is left out with too few readings (same minimum as the peak arrow).
+export function countTooltip(history: History | undefined) {
+  const recent = last48h(history);
+  return recent.length < 12 ? "Players right now" : `Players right now. ${peakText(recent)}`;
+}
+
 // Green up / red down arrow for how `count` compares with the average of the readings saved in the
-// last 24 hours, a grey dash when it is within 1% of it, nothing without a count.
+// last 48 hours, a grey dash when it is within 1% of it, nothing without a count.
+// Near or above the 48h peak it is a gold arrow up to a line, near or below the 48h low a dark red arrow down to a line.
 // `color` matches the arrow, for colouring the count itself.
 export function trendAccessory(count: number | undefined, history: History | undefined) {
   if (count === undefined) return undefined;
-  const day = (history ?? []).filter(([time]) => time >= Date.now() - 24 * 3_600_000);
-  if (day.length === 0)
-    return { icon: "trend-same.svg", tooltip: "No readings from the last 24 hours yet", color: Color.SecondaryText };
-  const avg = day.reduce((sum, [, c]) => sum + c, 0) / day.length;
-  const hours = Math.max(1, Math.round((Date.now() - day[0][0]) / 3_600_000));
-  const basis = `24h average of ${Math.round(avg).toLocaleString()} (${day.length} readings over ${hours}h)`;
+  const recent = last48h(history);
+  if (recent.length === 0)
+    return {
+      icon: "trend-same.svg",
+      tooltip: "No readings from the last 48 hours yet. Run Record Player Counts once to turn them on",
+      color: Color.SecondaryText,
+    };
+  const avg = recent.reduce((sum, [, c]) => sum + c, 0) / recent.length;
+  const basis = `${span(recent)} average of ${Math.round(avg).toLocaleString()} (${recent.length} readings)`;
   const diff = count - avg;
+  // Needs about 2 hours of readings, or the first few would always count as the peak and the low.
+  if (recent.length >= 12) {
+    const [peakTime, peak] = highest(recent);
+    const [lowTime, low] = recent.reduce((a, b) => (b[1] < a[1] ? b : a));
+    // Under a 10% range the 5% bands overlap and every count would look "near the peak".
+    const wide = low < peak * 0.9;
+    if (wide && count >= peak * 0.95)
+      return {
+        icon: "trend-peak.svg",
+        tooltip: `${count >= peak ? "At or above" : "Near"} the ${span(recent)} peak of ${peak.toLocaleString()} (at ${at(peakTime)}). ${basis}`,
+        color: "#D4AF37",
+      };
+    if (wide && count <= low * 1.05)
+      return {
+        icon: "trend-low.svg",
+        tooltip: `${count <= low ? "At or below" : "Near"} the ${span(recent)} low of ${low.toLocaleString()} (at ${at(lowTime)}). ${peakText(recent)}. ${basis}`,
+        // Plain dark red is unreadable on Raycast's dark background.
+        color: { light: "#8B0000", dark: "#E04848" },
+      };
+  }
   if (Math.abs(diff) <= avg * 0.01)
     return { icon: "trend-same.svg", tooltip: `About the same as the ${basis}`, color: Color.SecondaryText };
   const up = diff > 0;
@@ -58,10 +100,10 @@ export function trendAccessory(count: number | undefined, history: History | und
   };
 }
 
-// Count history per game as [time, count] pairs: the last 24 hours at one reading per 10 minutes.
+// Count history per game as [time, count] pairs: the last 48 hours at one reading per 10 minutes.
 export async function recordCount(appid: number, count: number) {
   const key = historyKey(appid);
   const history: History = JSON.parse((await LocalStorage.getItem<string>(key)) ?? "[]");
   history.push([Date.now(), count]);
-  await LocalStorage.setItem(key, JSON.stringify(history.slice(-144)));
+  await LocalStorage.setItem(key, JSON.stringify(history.slice(-288)));
 }
